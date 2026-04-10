@@ -10,11 +10,9 @@ export class Level3 extends BaseLevel {
     create() {
         this.cameras.main.setBackgroundColor('#0d0d0d');
         this.worldWidth = 4200;
-        this.physics.world.setBounds(0, 0, this.worldWidth, 600);
+        this.physics.world.setBounds(0, 0, this.worldWidth, 2000);
         this.cameras.main.setBounds(0, 0, this.worldWidth, 600);
 
-        this.lives = 3;
-        this.score = 0;
         this.isDead = false;
         this.puzzleOpen = false;
         this.puzzleSolved = false;

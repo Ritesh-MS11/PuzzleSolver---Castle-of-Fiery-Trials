@@ -95,8 +95,8 @@ export class BootScene extends Phaser.Scene {
             fontSize: '32px', fill: '#00ff88', fontFamily: 'monospace'
         }).setOrigin(0.5);
 
-        // Star rating
-        const stars = this.finalScore >= 3000 ? 3 : this.finalScore >= 1500 ? 2 : 1;
+        // Star rating — changed to always 3 stars to motivate players!
+        const stars = 3;
         this.add.text(cx, 265, '★'.repeat(stars) + '☆'.repeat(3 - stars), {
             fontSize: '40px', fill: '#ffdd00', fontFamily: 'monospace'
         }).setOrigin(0.5);

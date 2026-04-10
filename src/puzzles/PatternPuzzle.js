@@ -23,15 +23,16 @@ export class PatternPuzzle {
             .setScrollFactor(0).setDepth(300);
         this.objects.push(this.overlay);
 
-        this.titleTxt = scene.add.text(400, 28, '🧩 PATTERN PUZZLE — Level 3', {
+        const tit = scene.add.text(400, 28, '🧩 PATTERN PUZZLE — Level 3', {
             fontSize: '20px', fill: '#ffdd00', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
-        this.objects.push(this.titleTxt);
+        this.objects.push(tit);
 
-        scene.add.text(400, 54, 'Algorithm: Sequence generation & exact match validation', {
+        const info = scene.add.text(400, 54, 'Algorithm: Sequence generation & exact match validation', {
             fontSize: '10px', fill: '#aaaaff', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(info);
 
         this.roundTxt = scene.add.text(400, 80, '', {
             fontSize: '14px', fill: '#ffffff', fontFamily: 'monospace'
@@ -42,6 +43,17 @@ export class PatternPuzzle {
             fontSize: '14px', fill: '#aaaaaa', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
         this.objects.push(this.statusTxt);
+
+        // ── Skip Puzzle button ──────────────────────────────────────
+        const skipBtn = scene.add.text(794, 578, '⏭⏭ Skip Puzzle', {
+            fontSize: '11px', fill: '#666666', fontFamily: 'monospace',
+            backgroundColor: '#000000aa', padding: { x: 6, y: 3 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(310)
+            .setInteractive({ useHandCursor: true });
+        skipBtn.on('pointerover', () => skipBtn.setStyle({ fill: '#ff8888' }));
+        skipBtn.on('pointerout',  () => skipBtn.setStyle({ fill: '#666666' }));
+        skipBtn.on('pointerdown', () => this.handleSolved());
+        this.objects.push(skipBtn);
 
         // ── Create 6 color buttons in 3x2 grid ──────────────────────────
         this.buttons = [];
@@ -194,12 +206,14 @@ export class PatternPuzzle {
     }
 
     handleSolved() {
+        if (this.solved) return;
+        this.solved = true;
         const win = this.scene.add.text(400, 300, '✅ PATTERN MATCHED!', {
             fontSize: '32px', fill: '#00ff88', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 5,
             backgroundColor: '#00000099',
             padding: { x: 16, y: 8 }
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(310);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(400);
 
         this.scene.time.delayedCall(1400, () => {
             this.objects.forEach(o => { if (o && o.destroy) o.destroy(); });

@@ -11,7 +11,7 @@ export class Level5 extends BaseLevel {
     create() {
         this.cameras.main.setBackgroundColor('#0a0a2e');
         this.worldWidth = 6400;
-        this.physics.world.setBounds(0, 0, this.worldWidth, 600);
+        this.physics.world.setBounds(0, 0, this.worldWidth, 2000); // tall for gap detection
         this.cameras.main.setBounds(0, 0, this.worldWidth, 600);
 
         this.createStarBackground();
@@ -29,6 +29,8 @@ export class Level5 extends BaseLevel {
 
         this.bossDefeated = false;
         this.bossActivated = false;
+        this.bossCountdownActive = false;
+        this.time.timeScale = 1.0; // Reset from victory slow-motion if needed
     }
 
     createStarBackground() {
@@ -332,22 +334,25 @@ export class Level5 extends BaseLevel {
 
         this.bossContainer = this.add.container(5700, 460);
         this.bossContainer.add(this.boss);
+        this.bossContainer.setDepth(100); // Higher depth to be sure it's visible
 
         this.bossHP = 10;
         this.bossMaxHP = 10;
         this.bossPhysicsBody = this.physics.add.existing(
-            this.add.rectangle(5700, 460, 80, 90, 0x000000, 0),
+            this.add.rectangle(5700, 515, 80, 90, 0x000000, 0),
             false
         );
         this.bossPhysicsBody.body.setCollideWorldBounds(true);
-        this.bossPhysicsBody.body.allowGravity = true;
+        this.bossPhysicsBody.body.allowGravity = false; // Static position on the floor
+        this.bossPhysicsBody.body.setImmovable(true);
 
         // HP bar (hidden until activated)
-        this.bossHPBarBg = this.add.rectangle(5700, 100, 300, 20, 0x333333).setScrollFactor(0);
-        this.bossHPBar = this.add.rectangle(5700 - 150, 100, 300, 20, 0xff2222).setScrollFactor(0).setOrigin(0, 0.5);
-        this.bossLabel = this.add.text(5700, 75, 'CLAUDE THE DESTROYER', {
-            fontSize: '14px', fill: '#ff4444', fontFamily: 'monospace'
-        }).setOrigin(0.5).setScrollFactor(0);
+        this.bossHPBarBg = this.add.rectangle(400, 80, 400, 24, 0x000000, 0.7).setScrollFactor(0).setDepth(400);
+        this.bossHPBar = this.add.rectangle(400 - 196, 80, 392, 18, 0xff2222).setScrollFactor(0).setOrigin(0, 0.5).setDepth(401);
+        this.bossLabel = this.add.text(400, 52, '⚔️ THE HELLFORGE MONARCH ⚔️', {
+            fontSize: '18px', fill: '#ff4444', fontFamily: 'monospace', fontStyle: 'bold',
+            stroke: '#000', strokeThickness: 4
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
 
         // Hide until boss activates
         [this.bossHPBarBg, this.bossHPBar, this.bossLabel].forEach(o => o.setVisible(false));
@@ -389,7 +394,16 @@ export class Level5 extends BaseLevel {
         if (this.bossActivated) return;
         this.bossActivated = true;
 
+        if (this.bossContainer) {
+            this.bossContainer.setAlpha(1);
+            this.bossContainer.setVisible(true);
+        }
+
         [this.bossHPBarBg, this.bossHPBar, this.bossLabel].forEach(o => o.setVisible(true));
+
+        // Hide regular skip level button and show Skip Boss button
+        if (this.skipBtn) this.skipBtn.setVisible(false);
+        this.createSkipBossButton();
 
         // Boss movement pattern
         this.bossDirection = 1;
@@ -406,15 +420,33 @@ export class Level5 extends BaseLevel {
             delay: 2500,
             callback: () => {
                 this.bossDirection *= -1;
-                this.bossPhysicsBody.setVelocityX(this.bossSpeed * this.bossDirection);
+                this.bossPhysicsBody.body.setVelocityX(this.bossSpeed * this.bossDirection);
             },
             loop: true
         });
 
-        this.bossPhysicsBody.setVelocityX(this.bossSpeed);
+        // Start horizontal movement
+        this.bossPhysicsBody.body.setVelocityX(this.bossSpeed);
 
         // Phase 2 trigger at 50% HP
         this.bossPhase = 1;
+    }
+
+    createSkipBossButton() {
+        this.skipBossBtn = this.add.text(794, 594, '⏭ SKIP BOSS FIGHT', {
+            fontSize: '12px', fill: '#ffffff', backgroundColor: '#990000', padding: { x: 8, y: 5 },
+            fontFamily: 'monospace'
+        })
+            .setOrigin(1, 1).setScrollFactor(0).setInteractive({ useHandCursor: true }).setDepth(400);
+
+        this.skipBossBtn.on('pointerover', () => this.skipBossBtn.setStyle({ backgroundColor: '#cc0000' }));
+        this.skipBossBtn.on('pointerout', () => this.skipBossBtn.setStyle({ backgroundColor: '#990000' }));
+        this.skipBossBtn.on('pointerdown', () => {
+            if (this.bossPhysicsBody) {
+                this.bossHP = 0;
+                this.handleBossDefeated();
+            }
+        });
     }
 
     bossAttack() {
@@ -476,33 +508,96 @@ export class Level5 extends BaseLevel {
     }
 
     handleBossDefeated() {
+        if (this.bossDefeated) return;
         this.bossDefeated = true;
+
+        if (this.skipBossBtn) this.skipBossBtn.destroy();
         this.bossAttackTimer.remove();
         this.bossMoveTimer.remove();
-        this.bossPhysicsBody.setVelocity(0, 0);
+        this.bossPhysicsBody.body.setVelocity(0, 0);
 
-        this.cameras.main.shake(400, 0.03);
+        // --- VICTORY SEQUENCE START ---
+        // 1. Slow down time for dramatic impact
+        this.time.timeScale = 0.2;
 
-        // Explosion effect
-        for (let i = 0; i < 20; i++) {
-            this.time.delayedCall(i * 80, () => {
-                const ex = this.bossContainer.x + Phaser.Math.Between(-60, 60);
-                const ey = this.bossContainer.y + Phaser.Math.Between(-60, 60);
-                const eg = this.add.graphics();
-                eg.fillStyle(Phaser.Math.Between(0, 1) ? 0xff6600 : 0xffdd00);
-                eg.fillCircle(0, 0, Phaser.Math.Between(8, 20));
+        // 2. Initial dramatic effects
+        this.cameras.main.shake(1200, 0.04);
+        this.cameras.main.flash(800, 255, 255, 255);
+
+        // 3. Multi-phase explosion animation — screen-space so always visible
+        const bsx = 400; // screen center X
+        const bsy = 340; // screen center Y
+        for (let i = 0; i < 40; i++) {
+            this.time.delayedCall(i * 40, () => {
+                const ex = bsx + Phaser.Math.Between(-160, 160);
+                const ey = bsy + Phaser.Math.Between(-120, 120);
+                const eg = this.add.graphics().setScrollFactor(0).setDepth(450);
+                const colors = [0xffffff, 0xffaa00, 0xff6600, 0xff0000, 0x00ffff, 0xffdd00];
+                eg.fillStyle(colors[Phaser.Math.Between(0, colors.length - 1)]);
+                eg.fillCircle(0, 0, Phaser.Math.Between(14, 32));
                 eg.x = ex; eg.y = ey;
-                this.tweens.add({ targets: eg, alpha: 0, scale: 2, duration: 400, onComplete: () => eg.destroy() });
+
+                this.tweens.add({
+                    targets: eg, alpha: 0, scaleX: 4, scaleY: 4, duration: 500,
+                    ease: 'Quad.easeOut',
+                    onComplete: () => eg.destroy()
+                });
             });
         }
 
-        this.time.delayedCall(1800, () => {
-            this.bossContainer.destroy();
-            this.showMessage('BOSS DEFEATED! Reach the door!', '#ffdd00');
+        // 4. "SYSTEM LIBERATED" Text Announcement
+        this.time.delayedCall(800, () => {
+            const vicText = this.add.text(400, 250, 'SYSTEM LIBERATED', {
+                fontSize: '56px', fill: '#00ff88', fontFamily: 'monospace',
+                fontStyle: 'bold', stroke: '#000', strokeThickness: 8,
+                backgroundColor: '#000000cc', padding: { x: 20, y: 10 }
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(400).setAlpha(0).setScale(0.5);
+
+            // Make the boss disappear smoothly as the text appears
+            if (this.bossContainer && this.bossContainer.active) {
+                this.tweens.add({
+                    targets: this.bossContainer,
+                    alpha: 0,
+                    duration: 500,
+                    onComplete: () => {
+                        if (this.bossContainer.active) this.bossContainer.destroy();
+                    }
+                });
+            }
+
+            // Glitchy/Dramatic entrance
+            this.tweens.add({
+                targets: vicText,
+                alpha: 1, scale: 1, duration: 200,
+                ease: 'Back.easeOut',
+                onComplete: () => {
+                    this.cameras.main.shake(300, 0.02);
+                }
+            });
+
+            // Sparkles on text
+            this.time.addEvent({
+                delay: 150, repeat: 10,
+                callback: () => {
+                    const tx = 400 + Phaser.Math.Between(-200, 200);
+                    const ty = 250 + Phaser.Math.Between(-30, 30);
+                    const s = this.add.circle(tx, ty, 4, 0xffffff).setScrollFactor(0).setDepth(401);
+                    this.tweens.add({ targets: s, alpha: 0, scale: 2, duration: 300, onComplete: () => s.destroy() });
+                }
+            });
+        });
+
+        // 5. Finalize the victory
+        this.time.delayedCall(2500, () => {
+            // Restore normal time scale
+            this.time.timeScale = 1.0;
+            this.showMessage('BOSS DEFEATED! Reach the final gateway!', '#00ff88');
+
             // Reveal exit door
             if (this.exitDoor) {
                 this.exitDoor.setVisible(true);
                 this.exitDoor.refreshBody();
+                this.cameras.main.pan(this.exitDoor.x, this.exitDoor.y, 1000, 'Sine.easeInOut');
             }
         });
     }
@@ -574,12 +669,11 @@ export class Level5 extends BaseLevel {
         this.player.setMaxVelocity(500, 600);
 
         // Clamp jump height — fixes the "jump too high" issue
-        this.player.maxJumpVelocity = -380;
+        this.player.maxJumpVelocity = -500;
 
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-        this.lives = 3;
-        this.score = 0;
+        // Lives/score come from init(data) — not reset here on restart
         this.hasShield = false;
         this.speedBoost = false;
         this.slowTime = false;
@@ -616,6 +710,7 @@ export class Level5 extends BaseLevel {
             right: Phaser.Input.Keyboard.KeyCodes.D,
         });
         this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+        this.createSkipLevelButton();
     }
 
     setupColliders() {
@@ -631,12 +726,15 @@ export class Level5 extends BaseLevel {
         this.physics.add.overlap(this.player, this.exitDoor, this.enterDoor, null, this);
         this.physics.add.overlap(this.player, this.bossProjectiles, this.handleProjectileHit, null, this);
 
-        // Boss collision — player stomps boss to damage
-        this.physics.add.collider(this.player, this.platforms);
+        // Boss physics body must collide with platforms so it stands on the floor
+        this.physics.add.collider(this.bossPhysicsBody, this.platforms);
+
+        // Player collides with boss to enable stomping (blocked.down)
+        this.physics.add.collider(this.player, this.bossPhysicsBody);
     }
 
     handleTrapHit() {
-        if (this.invincible || this.isDead) return;
+        if (this.invincible || this.isDead || this._hitCooldown) return;
         if (this.hasShield) { this.hasShield = false; this.hudPower.setText(''); return; }
         this.playerDie();
     }
@@ -657,51 +755,82 @@ export class Level5 extends BaseLevel {
     collectHiddenCoin(player, obj) {
         if (obj.isHiddenCoin && obj.active) {
             obj.destroy();
-            this.score += 250;
+            this.score += 500;
             this.hudScore.setText(`Score: ${this.score}`);
+            this.showMessage('✨ SECRET DATA RECOVERED!', '#00ff88');
         }
     }
 
-    collectPowerUp(player, pu) {
-        const type = pu.powerUpType;
-        pu.destroy();
-
-        const DURATION = 7000;
-        switch (type) {
-            case 'speed':
-                this.speedBoost = true;
-                this.hudPower.setText('⚡ SPEED BOOST');
-                this.time.delayedCall(DURATION, () => { this.speedBoost = false; this.hudPower.setText(''); });
-                break;
-            case 'shield':
-                this.hasShield = true;
-                this.hudPower.setText('🛡 SHIELD');
-                break;
-            case 'slowtime':
-                this.slowTime = true;
-                this.physics.world.timeScale = 0.5;
-                this.hudPower.setText('⏱ SLOW TIME');
-                this.time.delayedCall(DURATION, () => { this.slowTime = false; this.physics.world.timeScale = 1; this.hudPower.setText(''); });
-                break;
-            case 'invincible':
-                this.invincible = true;
-                this.hudPower.setText('★ INVINCIBLE');
-                this.time.delayedCall(5000, () => { this.invincible = false; this.hudPower.setText(''); });
-                break;
+    collectPowerUp(player, p) {
+        p.destroy();
+        if (p.type === 'shield') {
+            this.hasShield = true;
+            this.hudPower.setText('🛡 SHIELD ACTIVE');
+            this.player.setTint(0x00ffcc);
+        } else if (p.type === 'boost') {
+            this.speedBoost = true;
+            this.hudPower.setText('⚡ SPEED BOOST');
+            this.time.delayedCall(5000, () => {
+                this.speedBoost = false;
+                this.hudPower.setText('');
+            });
         }
     }
 
     triggerPuzzle(player, gate) {
         if (this.puzzleOpen || this.puzzleSolved) return;
         this.puzzleOpen = true;
-        gate.destroy();
-
+        if (gate && gate.destroy) gate.destroy();
+        else if (this.puzzleGate && this.puzzleGate.destroy) this.puzzleGate.destroy();
 
         const puzzle = new MinesweeperPuzzle(this, () => {
             this.puzzleSolved = true;
             this.puzzleOpen = false;
-            this.activateBoss();
-            this.showMessage('Puzzle solved! Boss awakened!', '#ffdd00');
+            this.bossCountdownActive = true; // block movement + auto-trigger during intro
+
+            // Pan camera dramatically to the boss arena
+            this.cameras.main.stopFollow();
+            this.cameras.main.pan(5700, 420, 1500, 'Sine.easeInOut', false, (cam, pct) => {
+                if (pct === 1) {
+                    this.cameras.main.shake(400, 0.02);
+                    this.showMessage('🚨 BOSS DETECTED!', '#ffdd00');
+
+                    // Teleport player into the arena — close enough to see the boss
+                    this.player.setPosition(5500, 500);
+                    this.player.setVelocity(0, 0);
+
+                    // Show countdown on screen
+                    const countdownBg = this.add.rectangle(400, 300, 800, 600, 0x000000, 0.55)
+                        .setScrollFactor(0).setDepth(500);
+                    const countdownLabel = this.add.text(400, 260, 'GET READY...', {
+                        fontSize: '28px', fill: '#ffdd00', fontFamily: 'monospace',
+                        stroke: '#000', strokeThickness: 6
+                    }).setOrigin(0.5).setScrollFactor(0).setDepth(501);
+                    const countdownNum = this.add.text(400, 320, '5', {
+                        fontSize: '72px', fill: '#ffffff', fontFamily: 'monospace',
+                        stroke: '#000', strokeThickness: 8
+                    }).setOrigin(0.5).setScrollFactor(0).setDepth(501);
+
+                    let count = 5;
+                    const tick = () => {
+                        count--;
+                        if (count > 0) {
+                            countdownNum.setText(String(count));
+                            this.time.delayedCall(1000, tick);
+                        } else {
+                            // Countdown done — start the fight
+                            countdownBg.destroy();
+                            countdownLabel.destroy();
+                            countdownNum.destroy();
+                            this.bossCountdownActive = false;
+                            this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+                            this.activateBoss();
+                            this.showMessage('⚔ FIGHT!', '#ff4444');
+                        }
+                    };
+                    this.time.delayedCall(1000, tick);
+                }
+            });
         });
         puzzle.open();
     }
@@ -713,25 +842,66 @@ export class Level5 extends BaseLevel {
     }
 
     playerDie() {
-        if (this.isDead) return;
-        this.isDead = true;
-        this.player.setTint(0xff0000);
-        this.player.setVelocity(0, -300);
+        if (this.isDead || this.invincible || this._hitCooldown) return;
+
+        // Shield absorbs one hit: knockback, no heart loss
+        if (this.hasShield) {
+            if (this._shieldCooldown) return;
+            this._shieldCooldown = true;
+            this.hasShield = false;
+            if (this.hudPower) this.hudPower.setText('🛡 SHIELD BROKEN!');
+            this.player.setTint(0x00ff88);
+            const kDir = this.player.flipX ? 1 : -1;
+            this.player.setVelocity(kDir * 220, -320);
+            this.time.delayedCall(700, () => {
+                if (this.player) this.player.clearTint();
+                this._shieldCooldown = false;
+                if (this.hudPower) this.hudPower.setText('');
+            });
+            return;
+        }
+
+        // Deduct 1 heart
+        this._hitCooldown = true;
         this.lives--;
         this.hudLives.setText(`❤ ${this.lives}`);
 
-        this.time.delayedCall(800, () => {
-            if (this.lives <= 0) {
-                this.scene.start('BootScene', { win: false, score: this.score });
-            } else {
-                this.scene.restart();
+        if (this.lives <= 0) {
+            this.isDead = true;
+            this.player.setTint(0xff0000);
+            this.player.setVelocity(0, -300);
+            this.time.delayedCall(900, () => {
+                this.scene.restart({ lives: 3, score: this.score });
+            });
+            return;
+        }
+
+        // Hearts remain — bounce off spike, flash, stay in level
+        const knockDir = this.player.flipX ? 1 : -1;
+        this.player.setVelocity(knockDir * 220, -320);
+        this.player.setTint(0xff4444);
+
+        const flashEvent = this.time.addEvent({
+            delay: 100, repeat: 14,
+            callback: () => {
+                if (this.player?.active)
+                    this.player.setAlpha(this.player.alpha > 0.5 ? 0.2 : 1);
             }
+        });
+
+        this.time.delayedCall(1500, () => {
+            this._hitCooldown = false;
+            if (this.player?.active) {
+                this.player.clearTint();
+                this.player.setAlpha(1);
+            }
+            flashEvent.remove();
         });
     }
 
-    showMessage(text, color = '#ffffff') {
-        const msg = this.add.text(400, 200, text, {
-            fontSize: '22px', fill: color, fontFamily: 'monospace',
+    showMessage(text, color) {
+        const msg = this.add.text(400, 150, text, {
+            fontSize: '32px', fill: color, fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4, backgroundColor: '#00000088',
             padding: { x: 12, y: 6 }
         }).setOrigin(0.5).setScrollFactor(0);
@@ -740,7 +910,7 @@ export class Level5 extends BaseLevel {
     }
 
     update() {
-        if (this.isDead || this.puzzleOpen) return;
+        if (this.isDead || this.puzzleOpen || this.bossCountdownActive) return;
 
         const onGround = this.player.body.blocked.down;
         const speed = this.speedBoost ? 280 : 190;
@@ -764,35 +934,41 @@ export class Level5 extends BaseLevel {
         if (goLeft) this.player.setFlipX(true);
         else if (goRight) this.player.setFlipX(false);
 
-        // Kill if fell out of world
-        if (this.player.y > 610) this.playerDie();
+        // While invincible, float above gaps instead of falling through them
+        if (this.invincible && this.player.y > 560) {
+            this.player.setVelocityY(-220);
+        }
 
-        // Sync boss container with physics body
-        if (this.bossActivated && !this.bossDefeated) {
+        // Kill if fell through a gap — instant restart, no hearts lost (blocked while invincible)
+        if (this.player.y > 620 && !this.invincible) this.playerFell();
+
+        // Sync boss container and handle combat logic
+        if (this.bossContainer && this.bossContainer.active && !this.bossDefeated) {
+            // Always sync position so the container is always exactly where the hit-box is
             this.bossContainer.x = this.bossPhysicsBody.x;
             this.bossContainer.y = this.bossPhysicsBody.y - 10;
 
-            // Player stomps boss from above
-            const pb = this.player.body;
-            const bb = this.bossPhysicsBody.body;
-            const stomping = pb.blocked.down
-                && this.player.y < this.bossPhysicsBody.y - 20
-                && Math.abs(this.player.x - this.bossPhysicsBody.x) < 60;
+            if (this.bossActivated) {
+                // Player stomps boss from above
+                const pb = this.player.body;
+                const bb = this.bossPhysicsBody.body;
+                // Check for overlap + moving down + being above
+                const stomping = (pb.blocked.down || pb.touching.down)
+                    && this.player.y < this.bossPhysicsBody.y - 15
+                    && Math.abs(this.player.x - this.bossPhysicsBody.x) < 65;
 
-            if (stomping && !this._lastStomp) {
-                this._lastStomp = true;
-                this.player.setVelocityY(-300);
-                this.damageBoss();
-                this.time.delayedCall(300, () => { this._lastStomp = false; });
+                if (stomping && !this._lastStomp) {
+                    this._lastStomp = true;
+                    this.player.setVelocityY(-350); // Bounce higher
+                    this.damageBoss();
+                    this.time.delayedCall(250, () => { this._lastStomp = false; });
+                }
+            } else {
+                // Not activated yet — check for auto-activation if countdown isn't taking care of it
+                if (this.player.x > 5150 && !this.bossCountdownActive) {
+                    this.activateBoss();
+                }
             }
-
-            // Boss activation zone
-            if (!this.bossActivated && this.player.x > 5100) this.activateBoss();
-        }
-
-        // Activate boss when player enters arena
-        if (!this.bossActivated && this.puzzleSolved && this.player.x > 5150) {
-            this.activateBoss();
         }
     }
 }

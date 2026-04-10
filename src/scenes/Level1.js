@@ -10,12 +10,10 @@ export class Level1 extends BaseLevel {
     create() {
         this.cameras.main.setBackgroundColor('#5c94fc');
         this.worldWidth = 3200;
-        this.physics.world.setBounds(0, 0, this.worldWidth, 600);
+        this.physics.world.setBounds(0, 0, this.worldWidth, 2000); // tall enough to detect gap falls
         this.cameras.main.setBounds(0, 0, this.worldWidth, 600);
 
-        // State
-        this.lives = 3;
-        this.score = 0;
+        // Lives/score come from BaseLevel.init() — preserved across restarts
         this.isDead = false;
         this.puzzleOpen = false;
         this.puzzleSolved = false;

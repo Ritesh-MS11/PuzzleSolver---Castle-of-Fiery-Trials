@@ -101,14 +101,16 @@ export class MinesweeperPuzzle {
             .setScrollFactor(0).setDepth(300);
         this.objects.push(this.overlay);
 
-        scene.add.text(400, 16, '🧩 MINESWEEPER — Level 5', {
+        const tit = scene.add.text(400, 16, '🧩 MINESWEEPER — Level 5', {
             fontSize: '19px', fill: '#ffdd00', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(tit);
 
-        scene.add.text(400, 40, 'Algorithm: Constraint Propagation solver  |  Left=reveal  Right=flag  H=hint', {
+        const info = scene.add.text(400, 40, 'Algorithm: Constraint Propagation solver  |  Left=reveal  Right=flag  H=hint', {
             fontSize: '9px', fill: '#aaaaff', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(info);
 
         this.mineTxt = scene.add.text(400, 562, `💣 Mines: ${this.MINES}  |  Flags: 0`, {
             fontSize: '13px', fill: '#ff8888', fontFamily: 'monospace'
@@ -131,10 +133,22 @@ export class MinesweeperPuzzle {
         this.drawBoard();
         this.createZones(offsetX, offsetY, CS);
 
+        // ── Skip Puzzle button ──────────────────────────────────────────────
+        this.skipBtn = scene.add.text(794, 578, '⏭⏭ Skip Puzzle', {
+            fontSize: '11px', fill: '#666666', fontFamily: 'monospace',
+            backgroundColor: '#000000aa', padding: { x: 6, y: 3 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(310)
+            .setInteractive({ useHandCursor: true });
+        this.skipBtn.on('pointerover', () => this.skipBtn.setStyle({ fill: '#ff8888' }));
+        this.skipBtn.on('pointerout',  () => this.skipBtn.setStyle({ fill: '#666666' }));
+        this.skipBtn.on('pointerdown', () => this.handleSolved());
+        this.objects.push(this.skipBtn);
+
         // Hint key
-        this.keyHandler = scene.input.keyboard.on('keydown', (e) => {
+        this.keyHandler = (e) => {
             if (e.key === 'h' || e.key === 'H') this.showHint();
-        });
+        };
+        scene.input.keyboard.on('keydown', this.keyHandler);
     }
 
     drawBoard() {
@@ -343,10 +357,15 @@ export class MinesweeperPuzzle {
             padding: { x: 16, y: 8 }
         }).setOrigin(0.5).setScrollFactor(0).setDepth(310);
 
-        this.scene.time.delayedCall(1400, () => {
-            this.textLayer.forEach(t => t.destroy());
-            this.objects.forEach(o => { if (o && o.destroy) o.destroy(); });
-            win.destroy();
+        this.scene.time.delayedCall(1000, () => {
+            // Destroy the win text
+            if (win && win.active) win.destroy();
+
+            // Destroy all tracked objects (overlay, title, grid, zones, skipBtn, etc.)
+            this.textLayer.forEach(t => { if (t && t.active) t.destroy(); });
+            this.objects.forEach(o => { if (o && o.active) o.destroy(); });
+
+            // Call the onSolve callback to proceed to boss
             this.onSolve();
         });
     }

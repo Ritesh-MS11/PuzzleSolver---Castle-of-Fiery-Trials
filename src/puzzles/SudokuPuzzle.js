@@ -10,7 +10,7 @@ export class SudokuPuzzle {
         this.BOX_ROWS = 2;
         this.BOX_COLS = 3;
         this.selected = null;
-        this.elements = [];
+        this.allObjects = [];
     }
 
     // ── Check if placing num at (r,c) is valid ────────────────────────
@@ -87,28 +87,38 @@ export class SudokuPuzzle {
         this.overlay = scene.add.rectangle(400, 300, 800, 600, 0x000000, 0.9)
             .setScrollFactor(0).setDepth(300);
 
-        scene.add.text(400, 28, '🧩 SUDOKU PUZZLE — Level 2', {
+        const t1 = scene.add.text(400, 28, '🧩 SUDOKU PUZZLE — Level 2', {
             fontSize: '20px', fill: '#ffdd00', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
 
-        scene.add.text(400, 54, 'Algorithm: Backtracking with constraint checking | 6×6 grid, 2×3 boxes', {
+        const t2 = scene.add.text(400, 54, 'Algorithm: Backtracking with constraint checking | 6×6 grid, 2×3 boxes', {
             fontSize: '10px', fill: '#aaaaff', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
 
-        scene.add.text(400, 555, 'Click a cell → Press 1-6 to fill  |  H = show solution', {
+        const t3 = scene.add.text(400, 555, 'Click a cell → Press 1-6 to fill  |  H = show solution', {
             fontSize: '12px', fill: '#888888', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
 
         this.gfx = scene.add.graphics().setScrollFactor(0).setDepth(301);
-        this.allObjects = [this.overlay];
+        this.allObjects = [this.overlay, t1, t2, t3];
         this.zoneObjects = []; // kept separate — never destroyed on redraw
+
+        // ── Skip Puzzle button (survives redraws — stored outside allObjects) ──
+        this.skipBtn = scene.add.text(794, 578, '⏭⏭ Skip Puzzle', {
+            fontSize: '11px', fill: '#666666', fontFamily: 'monospace',
+            backgroundColor: '#000000aa', padding: { x: 6, y: 3 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(310)
+            .setInteractive({ useHandCursor: true });
+        this.skipBtn.on('pointerover', () => this.skipBtn.setStyle({ fill: '#ff8888' }));
+        this.skipBtn.on('pointerout',  () => this.skipBtn.setStyle({ fill: '#666666' }));
+        this.skipBtn.on('pointerdown', () => this.handleSolved());
 
         this.drawBoard(CELL, offsetX, offsetY);
         this.createCellInteraction(CELL, offsetX, offsetY);
 
         // Key input
-        this.keyHandler = scene.input.keyboard.on('keydown', (e) => {
+        this.keyHandler = (e) => {
             if ((e.key === 'h' || e.key === 'H') && this.selected) {
                 const [sr, sc] = this.selected;
                 if (!this.given[sr][sc]) {
@@ -131,7 +141,8 @@ export class SudokuPuzzle {
                 this.board[sr][sc] = 0;
                 this.redrawBoard(CELL, offsetX, offsetY);
             }
-        });
+        };
+        scene.input.keyboard.on('keydown', this.keyHandler);
     }
 
     drawBoard(CELL, offsetX, offsetY) {
@@ -213,8 +224,12 @@ export class SudokuPuzzle {
         for (let r = 0; r < this.ROWS; r++)
             for (let c = 0; c < this.COLS; c++)
                 if (this.board[r][c] !== this.solution[r][c]) return;
+        this.handleSolved();
+    }
 
+    handleSolved() {
         this.scene.input.keyboard.off('keydown', this.keyHandler);
+        if (this.skipBtn && this.skipBtn.destroy) this.skipBtn.destroy();
 
         const win = this.scene.add.text(400, 300, '✅ SUDOKU SOLVED!', {
             fontSize: '32px', fill: '#00ff88', fontFamily: 'monospace',

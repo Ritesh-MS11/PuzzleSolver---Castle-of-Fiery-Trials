@@ -38,14 +38,16 @@ export class MemoryPuzzle {
             .setScrollFactor(0).setDepth(300);
         this.objects.push(this.overlay);
 
-        scene.add.text(400, 28, '🧩 MEMORY PUZZLE — Level 4', {
+        const tit = scene.add.text(400, 28, '🧩 MEMORY PUZZLE — Level 4', {
             fontSize: '20px', fill: '#ffdd00', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(tit);
 
-        scene.add.text(400, 54, 'Algorithm: Random pair placement | Match all 8 pairs to win', {
+        const info = scene.add.text(400, 54, 'Algorithm: Random pair placement | Match all 8 pairs to win', {
             fontSize: '10px', fill: '#aaaaff', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(info);
 
         this.pairsTxt = scene.add.text(400, 555, 'Pairs found: 0 / 8', {
             fontSize: '14px', fill: '#aaaaaa', fontFamily: 'monospace'
@@ -57,6 +59,18 @@ export class MemoryPuzzle {
             fontSize: '14px', fill: '#ffdd00', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
         this.objects.push(this.statusTxt);
+
+        // ── Skip Puzzle button ──────────────────────────────────────────────
+        const skipBtn = scene.add.text(794, 578, '⏭⏭ Skip Puzzle', {
+            fontSize: '11px', fill: '#666666', fontFamily: 'monospace',
+            backgroundColor: '#000000aa', padding: { x: 6, y: 3 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(310)
+            .setInteractive({ useHandCursor: true });
+        skipBtn.on('pointerover', () => skipBtn.setStyle({ fill: '#ff8888' }));
+        skipBtn.on('pointerout',  () => skipBtn.setStyle({ fill: '#666666' }));
+        skipBtn.on('pointerdown', () => this.handleSolved());
+        this.objects.push(skipBtn);
+
 
         // ── Draw cards ───────────────────────────────────────────────────
         this.cardGfxList = [];
@@ -178,12 +192,14 @@ export class MemoryPuzzle {
     }
 
     handleSolved() {
+        if (this.solved) return;
+        this.solved = true;
         const win = this.scene.add.text(400, 300, '✅ ALL PAIRS MATCHED!', {
             fontSize: '30px', fill: '#00ff88', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 5,
             backgroundColor: '#00000099',
             padding: { x: 16, y: 8 }
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(310);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(400);
 
         this.scene.time.delayedCall(1400, () => {
             this.objects.forEach(o => { if (o && o.destroy) o.destroy(); });

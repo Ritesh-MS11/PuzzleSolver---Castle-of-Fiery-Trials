@@ -4,6 +4,7 @@ export class MazePuzzle {
     constructor(scene, onSolve) {
         this.scene = scene;
         this.onSolve = onSolve;
+        this.objects = [];
         this.container = null;
         this.keyHandler = null;
     }
@@ -81,24 +82,38 @@ export class MazePuzzle {
         this.playerPos = [1, 1];
         this.goal = [ROWS - 2, COLS - 2];
 
-        // ── Dark overlay ─────────────────────────────────────────────────
         this.overlay = scene.add.rectangle(400, 300, 800, 600, 0x000000, 0.88)
             .setScrollFactor(0).setDepth(300);
+        this.objects.push(this.overlay);
 
         // ── Title ────────────────────────────────────────────────────────
         this.titleText = scene.add.text(400, 28, '🧩 MAZE PUZZLE — Level 1', {
             fontSize: '20px', fill: '#ffdd00', fontFamily: 'monospace',
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(this.titleText);
 
         // ── Algorithm info ───────────────────────────────────────────────
         this.algoText = scene.add.text(400, 54, 'Generated: Recursive Backtracking (DFS) | Solved: BFS', {
             fontSize: '11px', fill: '#aaaaff', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(this.algoText);
 
         this.hintText = scene.add.text(400, 555, 'Arrow Keys to move  |  Press H for hint (BFS path)', {
             fontSize: '12px', fill: '#888888', fontFamily: 'monospace'
         }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+        this.objects.push(this.hintText);
+
+        // ── Skip Puzzle button ──────────────────────────────────────
+        this.skipBtn = scene.add.text(794, 578, '⏭⏭ Skip Puzzle', {
+            fontSize: '11px', fill: '#666666', fontFamily: 'monospace',
+            backgroundColor: '#000000aa', padding: { x: 6, y: 3 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(310)
+            .setInteractive({ useHandCursor: true });
+        this.skipBtn.on('pointerover', () => this.skipBtn.setStyle({ fill: '#ff8888' }));
+        this.skipBtn.on('pointerout',  () => this.skipBtn.setStyle({ fill: '#666666' }));
+        this.skipBtn.on('pointerdown', () => this.handleSolved());
+        this.objects.push(this.skipBtn);
 
         // ── Draw maze ────────────────────────────────────────────────────
         this.gfx = scene.add.graphics().setScrollFactor(0).setDepth(301);
@@ -109,7 +124,7 @@ export class MazePuzzle {
         this.drawDot(CELL, offsetX, offsetY);
 
         // ── Keyboard handler ─────────────────────────────────────────────
-        this.keyHandler = scene.input.keyboard.on('keydown', (e) => {
+        this.keyHandler = (e) => {
             if (e.key === 'h' || e.key === 'H') {
                 this.showHint(CELL, offsetX, offsetY);
                 return;
@@ -132,7 +147,8 @@ export class MazePuzzle {
                     this.handleSolved();
                 }
             }
-        });
+        };
+        scene.input.keyboard.on('keydown', this.keyHandler);
     }
 
     drawMaze(CELL, offsetX, offsetY) {
@@ -206,6 +222,8 @@ export class MazePuzzle {
     }
 
     handleSolved() {
+        if (this.solved) return;
+        this.solved = true;
         this.scene.input.keyboard.off('keydown', this.keyHandler);
 
         const win = this.scene.add.text(400, 295, '✅ MAZE SOLVED!', {
@@ -213,11 +231,11 @@ export class MazePuzzle {
             stroke: '#000', strokeThickness: 5,
             backgroundColor: '#00000099',
             padding: { x: 16, y: 8 }
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(310);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(400);
 
         this.scene.time.delayedCall(1400, () => {
             [this.overlay, this.titleText, this.algoText,
-            this.hintText, this.gfx, this.dotGfx, this.pathGfx, win]
+            this.hintText, this.gfx, this.dotGfx, this.pathGfx, this.skipBtn, win]
                 .forEach(o => { if (o && o.destroy) o.destroy(); });
             this.onSolve();
         });

@@ -6,6 +6,13 @@ export class BaseLevel extends Phaser.Scene {
         super(config);
     }
 
+    // Phaser calls init() before create() on every start/restart.
+    // Passing { lives, score } to scene.restart() lands here.
+    init(data) {
+        this.lives = (data && data.lives != null) ? data.lives : 3;
+        this.score = (data && data.score != null) ? data.score : 0;
+    }
+
     // ── Shared player texture ──────────────────────────────────────────
     createPlayerTexture(key) {
         if (this.textures.exists(key)) return;
@@ -114,7 +121,6 @@ export class BaseLevel extends Phaser.Scene {
         else if (goRight) this.player.setVelocityX(speed);
         else this.player.setVelocityX(0);
 
-        // Clamped jump — prevents jumping too high
         if (jump && onGround) {
             this.player.setVelocityY(-500);
         }
@@ -122,8 +128,13 @@ export class BaseLevel extends Phaser.Scene {
         if (goLeft) this.player.setFlipX(true);
         else if (goRight) this.player.setFlipX(false);
 
-        // Death by falling
-        if (this.player.y > 620) this.playerDie();
+        // While invincible, float above gaps instead of falling through them
+        if (this.invincible && this.player.y > 560) {
+            this.player.setVelocityY(-220);
+        }
+
+        // Gap fall — instant restart, no hearts deducted (blocked while invincible)
+        if (this.player.y > 620 && !this.invincible) this.playerFell();
     }
 
     // ── Shared controls setup ──────────────────────────────────────────
@@ -137,6 +148,24 @@ export class BaseLevel extends Phaser.Scene {
         this.spaceKey = this.input.keyboard.addKey(
             Phaser.Input.Keyboard.KeyCodes.SPACE
         );
+        this.createSkipLevelButton();
+    }
+
+    // ── Skip Level button ──────────────────────────────────────────────
+    createSkipLevelButton() {
+        this.skipBtn = this.add.text(794, 594, '⏭ SKIP LEVEL', {
+            fontSize: '12px', fill: '#ffdd00', fontFamily: 'monospace',
+            backgroundColor: '#00000099', padding: { x: 8, y: 4 }
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(200)
+            .setInteractive({ useHandCursor: true });
+
+        this.skipBtn.on('pointerover', () => this.skipBtn.setStyle({ fill: '#ffffff' }));
+        this.skipBtn.on('pointerout', () => this.skipBtn.setStyle({ fill: '#ffdd00' }));
+        this.skipBtn.on('pointerdown', () => {
+            if (!this.puzzleOpen && !this.puzzleSolved && this.triggerPuzzle) {
+                this.triggerPuzzle();
+            }
+        });
     }
 
     // ── Shared trap warning ────────────────────────────────────────────
@@ -149,9 +178,7 @@ export class BaseLevel extends Phaser.Scene {
 
         this.tweens.add({
             targets: this.warningText, alpha: 0, duration: 1000,
-            onComplete: () => {
-                if (this.warningText) this.warningText.destroy();
-            }
+            onComplete: () => { if (this.warningText) this.warningText.destroy(); }
         });
     }
 
@@ -167,64 +194,131 @@ export class BaseLevel extends Phaser.Scene {
         this.time.delayedCall(2500, () => { if (msg.active) msg.destroy(); });
     }
 
+    // ── Power-up countdown timer ───────────────────────────────────────
+    startPowerTimer(label, durationMs) {
+        if (this._powerTimer) { this._powerTimer.remove(); this._powerTimer = null; }
+        if (this._powerInterval) { this._powerInterval.remove(); this._powerInterval = null; }
+
+        let remaining = Math.round(durationMs / 1000);
+        const update = () => {
+            if (this.hudPower) this.hudPower.setText(`${label}  ${remaining}s`);
+        };
+        update();
+
+        this._powerInterval = this.time.addEvent({
+            delay: 1000, repeat: remaining - 1,
+            callback: () => { remaining--; update(); }
+        });
+
+        this._powerTimer = this.time.delayedCall(durationMs, () => {
+            if (this.hudPower) this.hudPower.setText('');
+            if (this._powerInterval) this._powerInterval.remove();
+        });
+    }
+
     // ── Shared power-up handler ────────────────────────────────────────
     applyPowerUp(type) {
         const DURATION = 7000;
         switch (type) {
             case 'speed':
                 this.speedBoost = true;
-                this.hudPower?.setText('⚡ SPEED BOOST');
-                this.time.delayedCall(DURATION, () => {
-                    this.speedBoost = false;
-                    this.hudPower?.setText('');
-                });
+                this.startPowerTimer('⚡ SPEED BOOST', DURATION);
+                this.time.delayedCall(DURATION, () => { this.speedBoost = false; });
                 break;
             case 'shield':
                 this.hasShield = true;
-                this.hudPower?.setText('🛡 SHIELD');
+                this._shieldCooldown = false; // reset cooldown on fresh pickup
+                this.startPowerTimer('🛡 SHIELD', 10000);
+                this.time.delayedCall(10000, () => {
+                    this.hasShield = false;
+                    if (this.hudPower) this.hudPower.setText('');
+                });
                 break;
             case 'slowtime':
                 this.slowTime = true;
                 this.physics.world.timeScale = 0.5;
-                this.hudPower?.setText('⏱ SLOW TIME');
+                this.startPowerTimer('⏱ SLOW TIME', DURATION);
                 this.time.delayedCall(DURATION, () => {
                     this.slowTime = false;
                     this.physics.world.timeScale = 1;
-                    this.hudPower?.setText('');
                 });
                 break;
             case 'invincible':
                 this.invincible = true;
-                this.hudPower?.setText('★ INVINCIBLE');
-                this.time.delayedCall(5000, () => {
-                    this.invincible = false;
-                    this.hudPower?.setText('');
-                });
+                this.startPowerTimer('★ INVINCIBLE', 5000);
+                this.time.delayedCall(5000, () => { this.invincible = false; });
                 break;
         }
     }
 
-    // ── Shared player death ────────────────────────────────────────────
+    // ── Spike / trap hit — knockback + lose heart (restart only at 0 hearts) ─
     playerDie() {
-        if (this.isDead || this.invincible) return;
+        if (this.isDead || this.invincible || this._hitCooldown) return;
+
+        // Shield absorbs one hit: knockback, no heart loss
         if (this.hasShield) {
+            if (this._shieldCooldown) return;
+            this._shieldCooldown = true;
             this.hasShield = false;
-            this.hudPower?.setText('');
+            if (this.hudPower) this.hudPower.setText('🛡 SHIELD BROKEN!');
+            this.player.setTint(0x00ff88);
+            const kDir = this.player.flipX ? 1 : -1;
+            this.player.setVelocity(kDir * 220, -320);
+            this.time.delayedCall(700, () => {
+                if (this.player) this.player.clearTint();
+                this._shieldCooldown = false;
+                if (this.hudPower) this.hudPower.setText('');
+            });
             return;
         }
 
-        this.isDead = true;
-        this.player.setTint(0xff0000);
-        this.player.setVelocity(0, -300);
+        // Deduct 1 heart
+        this._hitCooldown = true;
         this.lives--;
         this.updateHUD();
 
-        this.time.delayedCall(800, () => {
-            if (this.lives <= 0) {
-                this.scene.start('BootScene', { win: false, score: this.score });
-            } else {
-                this.scene.restart();
+        if (this.lives <= 0) {
+            // No hearts — restart level and reset lives to 3
+            this.isDead = true;
+            this.player.setTint(0xff0000);
+            this.player.setVelocity(0, -300);
+            this.time.delayedCall(900, () => {
+                this.scene.restart({ lives: 3, score: this.score });
+            });
+            return;
+        }
+
+        // Hearts remain — bounce off spike, flash, stay in level
+        const knockDir = this.player.flipX ? 1 : -1;
+        this.player.setVelocity(knockDir * 220, -320);
+        this.player.setTint(0xff4444);
+
+        // Flashing invincibility for 1.5s
+        const flashEvent = this.time.addEvent({
+            delay: 100, repeat: 14,
+            callback: () => {
+                if (this.player?.active)
+                    this.player.setAlpha(this.player.alpha > 0.5 ? 0.2 : 1);
             }
         });
+
+        this.time.delayedCall(1500, () => {
+            this._hitCooldown = false;
+            if (this.player?.active) {
+                this.player.clearTint();
+                this.player.setAlpha(1);
+            }
+            flashEvent.remove();
+        });
+    }
+
+    // ── Gap fall — instant restart, hearts unaffected ─────────────────
+    playerFell() {
+        if (this.isDead) return;
+        this.isDead = true;
+        this.player.setVelocity(0, 0);
+        this.player.setTint(0x4444ff);
+        this.cameras.main.shake(200, 0.02);
+        this.time.delayedCall(400, () => this.scene.restart({ lives: this.lives, score: this.score }));
     }
 }
